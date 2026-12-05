@@ -4,7 +4,7 @@
 
 This repository presents a spatial modelling framework for assessing current and future potential exposure of penguins to highly pathogenic avian influenza (HPAI) H5N1 across the Southern Hemisphere. By integrating seasonal species distribution models (SDMs), spatial co-occurrence between confirmed non-penguin wild bird hosts and penguins, and future climate projections, the workflow characterises potential contact fronts, identifies principal potential sources of spillover, assesses projected changes in potential exposure and identifies penguin species warranting sustained or proactive H5N1 surveillance.
 
-The integrated R script, `Penguin_H5N1_Analysis.R`, comprises three sections: SDMs construction, SDMs validation and the statistical framework for Figs. 1–5. The study encompasses 198 confirmed non-penguin wild bird hosts (hereafter, non-penguin hosts) and 18 penguin species.
+The integrated R script, `Penguin_H5N1_Analysis.R`, comprises three sections: SDMs construction, SDMs validation and the statistical framework for Figs. 1–5. The study encompasses 198 confirmed non-penguin wild bird hosts (hereafter, non-penguin hosts) and 18 penguin species. A curated subset of 51 non-penguin seabird hosts (hereafter, seabird hosts) is used specifically for the spatial overlap networks in Fig. 2b.
 
 ## Requirements
 
@@ -22,6 +22,7 @@ The integrated R script, `Penguin_H5N1_Analysis.R`, comprises three sections: SD
 - **Study mask**: A raster defining the modelling domain at 0.05° resolution.
 - **Species distribution ranges**: Geographical range data from [BirdLife International](https://datazone.birdlife.org/species/requestdis), used in external range preprocessing.
 - **Preprocessed binary distributions**: Current range-constrained distributions and future distributions under the no-dispersal assumption, supplied as species-level GeoTIFFs.
+- **Seabird host list**: `Non_penguin_seabird_hosts_51.csv`, a curated list of 51 confirmed non-penguin H5N1 hosts classified as seabirds, with a `species` column containing their scientific names. Place this input file in `paper_data/` under the project base directory. The script matches these names to the 198 non-penguin host distribution rasters and checks that all 51 species are represented.
 - **Geographical boundaries**: Continental and national boundaries, three Antarctic regions and five representative regions for spatial overlap analysis.
 - **Species-specific richness changes**: Preprocessed rasters of changes in non-penguin host species richness within the distribution ranges of seven Antarctic penguin species.
 - **Conservation and H5N1 records**: IUCN Red List categories, confirmed infection status and reported mortality reference counts for penguins, supplied within the script.
@@ -78,16 +79,19 @@ Here, `<Season>` is `Warm` or `Cold`. Each raster type is generated for both sea
 
 - Classify current warm-season penguin distribution areas using the median of positive PERI values: high risk (above the median), low risk (positive values at or below the median) and no risk (zero PERI within penguin distribution areas).
 - Quantify the geographical area and proportion of each exposure-risk zone across the Southern Hemisphere, continents, countries and Antarctic regions.
-- Quantify pairwise spatial overlap between non-penguin hosts and penguins within five representative regions and construct spatial overlap networks.
+- Match 51 curated seabird hosts to the current warm-season binary distributions of non-penguin hosts.
+- Calculate and export area-weighted pairwise overlap (km²) between 51 seabird hosts and 18 penguin species across five representative regions, including zero-overlap pairs.
+- Read the exported CSV and draw Sankey networks of positive overlap (Fig. 2b). Label the five highest-ranking hosts by summed overlap (or all if fewer than five), group the remaining labels as `Other seabird hosts (n = ...)`, and highlight the greatest overlap for each penguin species in red (including ties).
+- Use all 198 non-penguin hosts for PERI and exposure-risk area statistics.
 - Visualisation: Fig. 2a–e.
 
 **Output (`Fig2/`):**
 
 - `PERI_risk_class_current_Warm.tif`
 - `exposure_regional_summary.csv`
-- `host_penguin_pairwise_overlap.csv`
+- `seabird_penguin_pairwise_overlap.csv`
 
-The pairwise overlap CSV uses `Non_penguin_host` to identify confirmed non-penguin wild bird hosts and reports overlap area in km².
+The pairwise overlap CSV contains 4,590 rows (51 seabird hosts × 18 penguin species × five regions), with columns `Season`, `Region`, `Seabird_host`, `Penguin` and `Area_km2`. Overlap areas represent potential spatial co-occurrence, not observed contacts or confirmed spillover events.
 
 #### (3) Projected changes in penguin potential exposure under climate change
 
@@ -139,7 +143,7 @@ The CSV contains 72 rows (18 species × four climate conditions) and seven colum
 ## Usage
 
 1. Install the required R packages and configure the model backends.
-2. Update the file paths in `Penguin_H5N1_Analysis.R` and prepare the input datasets. In particular, supply the externally processed binary distribution rasters and species-specific richness-change rasters before executing the core-figure analyses.
+2. Update the file paths in `Penguin_H5N1_Analysis.R` and prepare the input datasets. In particular, supply the externally processed binary distribution rasters, the curated 51-species seabird host list (`paper_data/Non_penguin_seabird_hosts_51.csv`) and species-specific richness-change rasters before executing the core-figure analyses.
 3. Run the SDM construction and validation sections, followed by the core-figure sections in numerical order. Fig. 2 and Fig. 3 read the current PERI generated by Fig. 1; Fig. 4 reads current PERI from Fig. 1 and future PERI from Fig. 3. Fig. 5 reads the preprocessed species-level distributions.
 
 ## Notes
@@ -147,5 +151,5 @@ The CSV contains 72 rows (18 species × four climate conditions) and seven colum
 - **Seasonal definitions**: Warm season (October–March) and cold season (April–September). Fig. 1 covers both seasons; Figs. 2–5 focus on the warm season.
 - **Future scenarios**: SDMs cover three future periods and four SSP scenarios. Figs. 3–5 focus on the no-dispersal assumption under SSP1-2.6, SSP2-4.5 and SSP3-7.0; Figs. 4–5 compare 2081–2100 with current conditions.
 - **Spatial resolution**: Species distribution and PERI rasters are based on a 0.05° geographical grid. Selected spatial analyses and map visualisations use projected coordinate systems; area-based calculations account for geographical cell area.
-- **Visualisation**: Figs. 1–4 are exported as PNG files; Fig. 5 panels are displayed through the R graphics device without automatic image export.
+- **Visualisation**: Figs. 1–4, except the Fig. 2b Sankey networks, are exported as PNG files. The five Fig. 2b networks are displayed through the R graphics device in interactive sessions (or when a graphics device is already open), without automatic image export. Fig. 5 panels are displayed through the R graphics device without automatic image export.
 - **Interpretation**: PERI and spatial overlap metrics quantify potential exposure opportunities, not observed contact frequencies, transmission probabilities or confirmed sources of spillover.

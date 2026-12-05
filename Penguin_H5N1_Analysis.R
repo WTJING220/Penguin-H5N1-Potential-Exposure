@@ -707,18 +707,33 @@ local({
   ggsave(file.path(output_dir, "Fig2a_zoom.png"), p_zoom,
          width = 16, height = 4, dpi = 600, bg = "white")
 
-  ###### Fig. 2b: Pairwise spatial overlap ######
+  ###### Fig. 2b: Seabird host–penguin spatial overlap ######
 
+  # Seabird host selection
   species_files <- function(folder) {
     f <- sort(list.files(folder, "\\.tif(f)?$", full.names = TRUE, ignore.case = TRUE))
     setNames(f, gsub("_", " ", stem(f)))
   }
   non_penguin_host_files <- species_files(non_penguin_host_dir)
   penguin_files <- species_files(penguin_dir)
-  stopifnot(length(non_penguin_host_files) == 198L, length(penguin_files) == 18L,
-            !anyDuplicated(names(non_penguin_host_files)), !anyDuplicated(names(penguin_files)))
+  seabird_list <- fread(file.path(base, "paper_data", "Non_penguin_seabird_hosts_51.csv"),
+                        encoding = "UTF-8")
+  stopifnot("species" %in% names(seabird_list))
+  clean_species <- function(x) trimws(gsub("[[:space:]_]+", " ", as.character(x)))
+  species_key <- function(x) tolower(clean_species(x))
+  seabird_species <- clean_species(seabird_list$species)
+  seabird_keys <- species_key(seabird_species)
+  host_keys <- species_key(names(non_penguin_host_files))
+  penguin_keys <- species_key(names(penguin_files))
+  stopifnot(length(host_keys) == 198L, length(penguin_keys) == 18L,
+            length(seabird_keys) == 51L, !anyNA(seabird_keys), all(nzchar(seabird_keys)),
+            !anyDuplicated(seabird_keys), !anyDuplicated(host_keys), !anyDuplicated(penguin_keys),
+            !any(seabird_keys %in% penguin_keys))
+  host_index <- match(seabird_keys, host_keys)
+  if (anyNA(host_index)) stop("Missing host rasters: ", paste(seabird_species[is.na(host_index)], collapse = ", "))
+  seabird_host_files <- setNames(non_penguin_host_files[host_index], seabird_species)
 
-  # AEQD grid resolution
+  # Area-weighted pairwise overlap
   phi <- -60*pi/180
   e2 <- 6.6943799901413165e-3
   res_m <- res(peri)[2]*pi/180 * 6378137*(1-e2)/(1-e2*sin(phi)^2)^(3/2)
@@ -740,27 +755,30 @@ local({
       !is.na(x) & x == 1
     }
 
-    # Area-weighted pairwise overlap
     hits <- lapply(penguin_files, function(f) which(presence(f)))
     P <- Matrix::sparseMatrix(i = as.integer(unlist(hits)),
                       j = rep(seq_along(hits), lengths(hits)),
                       x = as.numeric(area[unlist(hits)]),
                       dims = c(length(active), length(penguin_files)))
-    result <- t(vapply(non_penguin_host_files, function(f) {
+    result <- t(vapply(seabird_host_files, function(f) {
       as.numeric(crossprod(P, as.numeric(presence(f))))
     }, numeric(length(penguin_files))))
-    tab <- expand.grid(Penguin = names(penguin_files), Non_penguin_host = names(non_penguin_host_files),
+    tab <- expand.grid(Penguin = names(penguin_files), Seabird_host = names(seabird_host_files),
                        KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
-    data.frame(Season = season, Region = region, Non_penguin_host = tab$Non_penguin_host,
+    data.frame(Season = season, Region = region, Seabird_host = tab$Seabird_host,
                Penguin = tab$Penguin, Area_km2 = as.vector(t(result)))
   }
   overlap_df <- do.call(rbind, lapply(names(boxes), pairwise_overlap))
-  stopifnot(nrow(overlap_df) == 198L*18L*5L)
-  write.csv(overlap_df, file.path(output_dir, "host_penguin_pairwise_overlap.csv"), row.names = FALSE)
+  overlap_csv <- file.path(output_dir, "seabird_penguin_pairwise_overlap.csv")
+  stopifnot(nrow(overlap_df) == 51L*18L*5L,
+            !anyDuplicated(overlap_df[, c("Region", "Seabird_host", "Penguin")]),
+            all(is.finite(overlap_df$Area_km2)), all(overlap_df$Area_km2 >= 0))
+  fwrite(overlap_df, overlap_csv)
 
-  ###### Fig. 2b: Non-penguin host–penguin spatial overlap networks ######
+  ###### Fig. 2b: Seabird host–penguin spatial overlap networks ######
 
-  # Sankey networks
+  sankey_df <- fread(overlap_csv, data.table = FALSE)
+
   rank_colors <- function(n, first, rest) {
     if (n <= 5L) return(colorRampPalette(c(first[1],first[5],tail(rest,1)), space = "Lab")(n))
     c(first, colorRampPalette(rest, space = "Lab")(n-5L))
@@ -782,7 +800,7 @@ local({
     plot.new()
     plot.window(xlim = c(-.20,1.25), ylim = c(-.12,1.12), xaxs = "i", yaxs = "i")
     if (!nrow(d)) return(invisible(NULL))
-    h <- rank_totals(d, "Non_penguin_host")
+    h <- rank_totals(d, "Seabird_host")
     p <- rank_totals(d, "Penguin")
     nh <- length(h); np <- length(p); nt <- min(5L,nh)
     hgap <- limit_gaps(c(rep(.055,max(0L,nt-1L)), rep(.060,as.integer(nh>nt)), rep(.004,max(0L,nh-nt-1L))))
@@ -790,7 +808,7 @@ local({
     s <- (.96-max(sum(hgap),sum(pgap)))/sum(d$Area_km2)
     left <- node_positions(h,hgap,s)
     right <- node_positions(p,pgap,s)
-    d$hi <- match(d$Non_penguin_host,names(h)); d$pi <- match(d$Penguin,names(p))
+    d$hi <- match(d$Seabird_host,names(h)); d$pi <- match(d$Penguin,names(p))
     d <- d[order(d$hi,d$pi), ]
     d$red <- d$Area_km2 == ave(d$Area_km2,d$Penguin,FUN=max)
     d$thickness <- d$Area_km2*s
@@ -814,17 +832,16 @@ local({
       top <- left$upper[nt+1L]; bottom <- left$lower[nh]
       segments(.412,bottom,.412,top,col="#777777",lwd=.85)
       segments(.412,c(bottom,top),.425,c(bottom,top),col="#777777",lwd=.85)
-      text(.403,(top+bottom)/2,paste0("Other non-penguin hosts\n(n=",nh-nt,")"),adj=c(1,.5),cex=.81,font=2)
+      text(.403,(top+bottom)/2,paste0("Other seabird hosts\n(n=",nh-nt,")"),adj=c(1,.5),cex=.81,font=2)
     }
     text(.743,right$center,names(p),adj=c(0,.5),cex=c(.78,.65,.55)[1L+(np>=10)+(np>=15)],font=4,col="#202020")
     invisible(NULL)
   }
 
-  for (region in names(boxes)) {
-    png(file.path(output_dir, paste0("Fig2b_", region, ".png")),
-        width = 13, height = 8, units = "in", res = 600, bg = "white")
-    tryCatch(plot_sankey(overlap_df[overlap_df$Region == region, ]),
-             finally = invisible(dev.off()))
+  if (interactive() || grDevices::dev.cur() > 1L) {
+    for (region in names(boxes)) {
+      plot_sankey(sankey_df[sankey_df$Region == region, ])
+    }
   }
 
   ###### Fig. 2c-e: Exposure-risk area statistics ######
